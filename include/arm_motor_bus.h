@@ -5,7 +5,7 @@
 #include <memory>
 #include <string>
 
-constexpr int kArmJointCount = 7;
+constexpr int kArmJointCount = 9;
 constexpr int kArmDefaultBaudrate = 6000000;
 constexpr const char* kDefaultJointCalibPath = "../config/joint_calib_right.txt";
 constexpr const char* kRightJointCalibPath = "../config/joint_calib_right.txt";
@@ -46,7 +46,7 @@ struct ArmJointState {
 };
 
 /**
- * Multi-joint IM6014 bus: one serial port, motors addressed by ID.
+ * RS485 motor bus with one serial port and ID-addressed motors.
  * Default mapping: joint[i] <-> motor_id = i.
  * Public q/dq/tau are URDF-frame; converted with JointCalibration at the bus edge.
  */
@@ -59,7 +59,7 @@ public:
     ArmMotorBus& operator=(const ArmMotorBus&) = delete;
 
     /**
-     * Open serial and load joint calib from file (default config/joint_calib.txt).
+     * Open serial and load joint calibration from the specified file.
      * On calib load failure: prints error and calls std::exit(1).
      */
     bool open(const std::string& port,
@@ -79,20 +79,20 @@ public:
     /**
      * Load dir/scale/offset for all joints from a calib file
      * (format: "joint dir scale offset" per line; legacy "joint dir offset" => scale=1).
-     * Returns false if the file is missing or any joint is incomplete.
+     * Every motor entry 0–8 is required.
      */
     bool loadJointCalibration(const std::string& path = kDefaultJointCalibPath);
 
-    /** Send commands for all joints (URDF frame); feedback is updated asynchronously. */
+    /** Send joint-frame commands to motor IDs 0 through 8. */
     void step(const std::array<ArmJointCmd, kArmJointCount>& cmds);
 
-    /** Mode 0 (stop) on every joint. */
+    /** Mode 0 (stop) on every motor. */
     void stop();
 
-    /** Send clear-fault packet to every joint. */
+    /** Send clear-fault packet to every motor. */
     void clearFaults();
 
-    /** Send reset packet to every joint. */
+    /** Send reset packet to every motor. */
     void resetMotors();
 
     /** Latest feedback snapshot in URDF frame. */
@@ -104,7 +104,7 @@ public:
     /** True once a valid feedback packet has been parsed for that joint. */
     std::array<bool, kArmJointCount> feedbackReady() const;
 
-    /** True if every joint has received at least one valid feedback. */
+    /** True if every motor has received at least one valid feedback. */
     bool allFeedbackReady() const;
 
 private:

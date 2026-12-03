@@ -62,7 +62,7 @@ void printUsage(const char* argv0) {
         << "  --baud N        baudrate (default " << kArmDefaultBaudrate << ")\n"
         << "  --kp F          position gain Nm/rad (default 40; home/goto torque ~ kp*lead)\n"
         << "  --kd F          damping Nm/(rad/s) (default 0.5)\n"
-        << "  --q F0 .. F6    target joint positions rad (URDF; required by --goto)\n"
+        << "  --q F0 .. F8    target joint positions rad (URDF; required by --goto)\n"
         << "  --home-lead F   max cmd lead while --home/--goto (default 0.2 rad)\n"
         << "  --rate N        command rate Hz (default 50)\n"
         << "  --hold-ms N     FOC hold at target after home/goto (default 0 = end now)\n"

@@ -52,6 +52,7 @@ struct ArmMotorBus::Impl {
     MotorProtocol protocol;
     std::array<uint8_t, kArmJointCount> motor_ids{};
     std::array<JointCalibration, kArmJointCount> calib{};
+
     mutable std::mutex fb_mutex;
     std::array<ArmJointState, kArmJointCount> latest_motor{};  // raw motor frame
     std::array<bool, kArmJointCount> fb_ready{};
@@ -62,7 +63,6 @@ struct ArmMotorBus::Impl {
     Impl() {
         for (int i = 0; i < kArmJointCount; ++i) {
             motor_ids[i] = static_cast<uint8_t>(i);
-            calib[i] = JointCalibration{1.f, 1.f, 0.f};
         }
     }
 
@@ -134,14 +134,14 @@ bool ArmMotorBus::open(const std::string& port,
         return false;
     }
 
-    impl_->serial.startAsyncRead([this](const std::vector<uint8_t>& packet) {
-        impl_->onPacket(packet);
-    });
     {
         std::lock_guard<std::mutex> lock(impl_->fb_mutex);
         impl_->latest_motor = {};
         impl_->fb_ready = {};
     }
+    impl_->serial.startAsyncRead([this](const std::vector<uint8_t>& packet) {
+        impl_->onPacket(packet);
+    });
     impl_->opened = true;
     std::cout << "[ArmMotorBus] opened " << port << " @ " << baudrate
               << " (calib=" << calib_path << ")" << std::endl;
