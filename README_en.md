@@ -59,32 +59,51 @@ make
 Binaries are written to `bin/`:
 
 - `test_arm_lowlevel` — low-level FOC / stop / home / goto commands
+- `calibrate_joints_7_8` — mechanical stop calibration for motors 7 and 8
 - `demo_arm_motion` — pre-programmed joint motion demo
 
 ### Usage
 
-Default serial port is `/dev/ttyUSB3`, baudrate `6000000`. `test_arm_lowlevel` and `demo_arm_motion` accept an optional hand flag: `-r` / `--right` (loads `config/joint_calib_right.txt`, the default when no flag is given) or `-l` / `--left` (loads `config/joint_calib_left.txt`, a dir/offset-mirrored copy of the right-hand calib). Joint calibration paths are relative to the working directory; when run from `bin/`, the default `../config/...` paths are used.
+Run the following commands from `bin/`. All three tools require a side flag. Use `-r` / `--right` for `../config/joint_calib_right.txt` or `-l` / `--left` for `../config/joint_calib_left.txt`. The default baud rate is `6000000`. The default port is `/dev/ttyUSB0` for `test_arm_lowlevel` and `calibrate_joints_7_8`, and `/dev/ttyUSB3` for `demo_arm_motion`. Override these with `--port PATH` and `--baud N`.
 
-**Hold current pose (FOC):**
+#### Calibrate motors 7 and 8
 
 ```bash
 cd bin
-./test_arm_lowlevel --foc -r --port /dev/ttyUSB3
+./calibrate_joints_7_8 -r --port /dev/ttyUSB0
 ```
 
-**Move to URDF zero (home):**
+The tool waits for feedback from all nine motors before enabling FOC. Motors 0–6 hold their starting positions while motors 7 and 8 seek their maximum stops together twice. Each then seeks its minimum stop and returns to confirm its maximum stop, motor 7 first. The tool confirms a mechanical stop when speed stays below the stall threshold for two seconds under drive.
+
+`--dir7` and `--dir8` set the motor direction toward each maximum stop. Use `1` or `-1`, with both defaulting to `1`. `--travel F` sets the maximum motor travel per search, with a default of 20 rad.
+
+On success, the tool maps each measured range to URDF `[0, span]`, keeps the existing `dir` and `scale`, and writes the new `offset` values for motors 7 and 8 to the selected calibration file.
+
+#### Low-level control
+
+Select exactly one command per invocation of `test_arm_lowlevel`.
 
 ```bash
-./test_arm_lowlevel --home -r --kp 60
+./test_arm_lowlevel --foc -r
+./test_arm_lowlevel --home -r
+./test_arm_lowlevel --goto -r --q 0 0 0 0 0 0 0 0 0
+./test_arm_lowlevel --goto-hold -r --q 0 0 0 0 0 0 0 0 0
 ```
 
-**Move to a target pose (goto):**
+- `--foc` holds the current pose, and `--zero-torque` runs FOC with `kp=kd=tau=0`. Ctrl-C sends a stop command (`mode=0`) and exits either mode.
+- `--home` moves to URDF zero, and `--goto` moves to the specified target. Both stop immediately after reaching the target by default. Use `--hold-ms N` to hold with FOC before stopping.
+- `--goto-hold` holds the target until Ctrl-C, then stops and exits. Both `--goto` and `--goto-hold` require nine URDF position values in radians in motor ID order 0–8 after `--q`.
+- `--stop` sends a stop command and exits. `--clear` (or `--clear-fault`) clears motor faults and exits. `--reset` resets the motors and exits.
 
-```bash
-./test_arm_lowlevel --goto -r --q 0 0 0 0 0 0 0 --kp 60
-```
-
-**Other commands:** `--stop`, `--zero-torque`, `--clear`, `--reset`. Use exactly one command per run; add `-r` or `-l` to select the hand. Ctrl-C sends stop (mode 0) and exits for long-running modes.
+| Option | Default | Purpose |
+| --- | --- | --- |
+| `--kp F` | 60 Nm/rad | Position gain for motors 0–6 |
+| `--kp-78 F` | 100 Nm/rad | Position gain for motors 7 and 8 |
+| `--kd F` | 5 Nm/(rad/s) | Damping gain for all motors |
+| `--home-lead F` | 0.1 rad | Maximum command lead over measured position during moves for motors 0–6 |
+| `--home-lead-78 F` | 0.6 rad | Maximum command lead over measured position during moves for motors 7 and 8 |
+| `--rate N` | 50 Hz | Command rate |
+| `--move-ms N` | 3000 ms | Home and target move timeout, extended automatically based on the largest displacement |
 
 **Run the pre-programmed motion demo:**
 
@@ -93,7 +112,7 @@ cd bin
 ./demo_arm_motion -r --port /dev/ttyUSB3
 ```
 
-The demo waits for feedback from all 7 joints, enables FOC at the current pose, and then runs a fixed sequence of cosine-profile moves. Use `-r` / `-l` to select the hand, `--speed` and `--wrist-speed` to adjust joint velocities, `--kp` / `--kd` to tune gains, and `--rate` to change the control loop frequency (default 100 Hz). Ctrl-C stops all motors and exits.
+The demo waits for feedback from all nine motors, enables FOC at the current pose, and then runs a fixed sequence of cosine-profile moves. Use `-r` / `-l` to select the hand, `--speed` and `--wrist-speed` to adjust joint velocities, `--kp` / `--kd` to tune gains, and `--rate` to change the control loop frequency (default 100 Hz). Ctrl-C stops all motors and exits.
 
 ### Notice
 

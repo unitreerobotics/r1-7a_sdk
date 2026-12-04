@@ -59,32 +59,51 @@ make
 构建产物位于 `bin/` 目录：
 
 - `test_arm_lowlevel` — 底层 FOC / 停止 / 回零 / 目标位置命令
+- `calibrate_joints_7_8` — 7、8 号电机机械限位标定
 - `demo_arm_motion` — 预设关节运动演示
 
 ### 使用说明
 
-默认串口为 `/dev/ttyUSB3`，波特率为 `6000000`。`test_arm_lowlevel` 和 `demo_arm_motion` 支持可选的手部标志：`-r` / `--right`（加载 `config/joint_calib_right.txt`，未指定时默认使用）或 `-l` / `--left`（加载 `config/joint_calib_left.txt`，为右手标定镜像后的副本）。关节标定文件路径相对于当前工作目录；从 `bin/` 运行时，默认使用 `../config/...` 路径。
+在 `bin/` 目录运行以下命令。三个工具均须用 `-r` / `--right` 或 `-l` / `--left` 选择一侧，分别使用 `../config/joint_calib_right.txt` 或 `../config/joint_calib_left.txt`。默认波特率为 `6000000`。`test_arm_lowlevel` 和 `calibrate_joints_7_8` 的默认串口为 `/dev/ttyUSB0`，`demo_arm_motion` 的默认串口为 `/dev/ttyUSB3`。可用 `--port PATH` 和 `--baud N` 覆盖。
 
-**保持当前位置（FOC）：**
+#### 标定 7、8 号电机
 
 ```bash
 cd bin
-./test_arm_lowlevel --foc -r --port /dev/ttyUSB3
+./calibrate_joints_7_8 -r --port /dev/ttyUSB0
 ```
 
-**运动到 URDF 零位（home）：**
+程序收到 9 个电机的反馈后启用 FOC。0–6 号电机保持起始位置，7、8 号电机先同时寻找最大端限位两次，再依次寻找各自的最小端限位并返回最大端复测。持续施加驱动且低速达 2 秒时，程序确认到达机械限位。
+
+`--dir7` 和 `--dir8` 指定搜索最大端的电机方向，可填 `1` 或 `-1`，默认均为 `1`。`--travel F` 指定每次搜索的最大电机转角，默认 20 rad。
+
+标定成功后，程序将两端映射到 URDF 的 `[0, span]`，保留原有 `dir` 和 `scale`，并将 7、8 号电机的新 `offset` 写回所选侧的标定文件。
+
+#### 底层控制测试
+
+每次运行 `test_arm_lowlevel` 必须选择一个命令。
 
 ```bash
-./test_arm_lowlevel --home -r --kp 60
+./test_arm_lowlevel --foc -r
+./test_arm_lowlevel --home -r
+./test_arm_lowlevel --goto -r --q 0 0 0 0 0 0 0 0 0
+./test_arm_lowlevel --goto-hold -r --q 0 0 0 0 0 0 0 0 0
 ```
 
-**运动到目标位置（goto）：**
+- `--foc` 保持当前位置，`--zero-torque` 以 `kp=kd=tau=0` 运行。两者均在 Ctrl-C 后发送停止指令（`mode=0`）并退出。
+- `--home` 移动到 URDF 零位，`--goto` 移动到指定位置。到达后默认立即停止，可通过 `--hold-ms N` 设置停止前的 FOC 保持时间。
+- `--goto-hold` 到达目标后持续保持，按 Ctrl-C 停止并退出。`--goto` 和 `--goto-hold` 均要求 `--q` 按电机 ID 0–8 的顺序提供 9 个 URDF 位置值，单位为 rad。
+- `--stop` 发送停止指令后退出，`--clear`（或 `--clear-fault`）清除故障后退出，`--reset` 复位电机后退出。
 
-```bash
-./test_arm_lowlevel --goto -r --q 0 0 0 0 0 0 0 --kp 60
-```
-
-**其他命令：** `--stop`、`--zero-torque`、`--clear`、`--reset`。每次运行只能使用一个命令；添加 `-r` 或 `-l` 选择手部。长时间运行模式下，按 Ctrl-C 会发送停止指令（mode 0）并退出。
+| 参数 | 默认值 | 用途 |
+| --- | --- | --- |
+| `--kp F` | 60 Nm/rad | 0–6 号电机的位置增益 |
+| `--kp-78 F` | 100 Nm/rad | 7、8 号电机的位置增益 |
+| `--kd F` | 5 Nm/(rad/s) | 所有电机的阻尼增益 |
+| `--home-lead F` | 0.1 rad | 移动时 0–6 号电机的命令位置相对实测位置的最大偏差 |
+| `--home-lead-78 F` | 0.6 rad | 移动时 7、8 号电机的命令位置相对实测位置的最大偏差 |
+| `--rate N` | 50 Hz | 命令发送频率 |
+| `--move-ms N` | 3000 ms | 回零和目标位置移动的超时设置，程序会按最大位移自动延长 |
 
 **运行预设运动演示：**
 
@@ -93,7 +112,7 @@ cd bin
 ./demo_arm_motion -r --port /dev/ttyUSB3
 ```
 
-演示程序会等待 7 个关节全部反馈到位，然后在当前位置启用 FOC，并执行一段固定的余弦轨迹运动。使用 `-r` / `-l` 选择手部，`--speed` 和 `--wrist-speed` 调整关节速度，`--kp` / `--kd` 调整增益，`--rate` 调整控制频率（默认 100 Hz）。按 Ctrl-C 可停止所有电机并退出。
+演示程序会等待 9 个电机全部反馈到位，然后在当前位置启用 FOC，并执行一段固定的余弦轨迹运动。使用 `-r` / `-l` 选择手部，`--speed` 和 `--wrist-speed` 调整关节速度，`--kp` / `--kd` 调整增益，`--rate` 调整控制频率（默认 100 Hz）。按 Ctrl-C 可停止所有电机并退出。
 
 ### 说明
 
