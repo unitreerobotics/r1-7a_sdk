@@ -307,6 +307,30 @@ void ArmMotorBus::step(const std::array<ArmJointCmd, kArmJointCount>& cmds) {
     }
 }
 
+void ArmMotorBus::stepJoint(int joint, const ArmJointCmd& c) {
+    if (!isOpen() || joint < 0 || joint >= kArmJointCount) {
+        return;
+    }
+    const auto& cal = impl_->calib[joint];
+    try {
+        std::vector<uint8_t> packet;
+        if (c.timed_out) {
+            packet = impl_->protocol.buildControlPacket(
+                impl_->motor_ids[joint], 1, true, 0.f, 0.f, 0.f, 0.f, 0.f);
+        } else {
+            const uint8_t mode = (c.mode == 0) ? 0 : 1;
+            packet = impl_->protocol.buildControlPacket(
+                impl_->motor_ids[joint], mode, mode == 1,
+                urdfToMotorVec(c.tau, cal), urdfToMotorVec(c.dq, cal),
+                urdfToMotorAngle(c.q, cal), c.kp, c.kd);
+        }
+        impl_->serial.write(packet);
+    } catch (const std::exception& e) {
+        std::cerr << "[ArmMotorBus] write joint " << joint
+                  << " failed: " << e.what() << std::endl;
+    }
+}
+
 void ArmMotorBus::stop() {
     if (!impl_) {
         return;

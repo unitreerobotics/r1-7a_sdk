@@ -26,9 +26,11 @@ enum class Hand { None, Right, Left };
 struct Options {
     std::string port = "/dev/ttyUSB0";
     int baud = kArmDefaultBaudrate;
-    float kp = 60.f;
-    float kd = 0.5f;
-    float home_lead = 0.1f;  // max |q_cmd - q_meas| while homing / goto (rad)
+    float kp = 60.f;       // Motor IDs 0-6
+    float kp_78 = 100.f;   // Motor IDs 7-8
+    float kd = 5.f;
+    float home_lead = 0.1f;     // Max command lead for IDs 0-6 (rad)
+    float home_lead_78 = 0.6f;  // Max command lead for IDs 7-8 (rad)
     int rate_hz = 50;
     int hold_ms = 0;  // FOC hold after reaching target; 0 = stop immediately
     int move_ms = 3000;
@@ -60,10 +62,14 @@ void printUsage(const char* argv0) {
         << "Options:\n"
         << "  --port PATH     serial device (default /dev/ttyUSB3)\n"
         << "  --baud N        baudrate (default " << kArmDefaultBaudrate << ")\n"
-        << "  --kp F          position gain Nm/rad (default 40; home/goto torque ~ kp*lead)\n"
+        << "  --kp F          position gain for IDs 0-6 (default " << Options{}.kp << " Nm/rad)\n"
+        << "  --kp-78 F       position gain for IDs 7-8 (default " << Options{}.kp_78 << " Nm/rad)\n"
         << "  --kd F          damping Nm/(rad/s) (default 0.5)\n"
         << "  --q F0 .. F8    target joint positions rad (URDF; required by --goto)\n"
-        << "  --home-lead F   max cmd lead while --home/--goto (default 0.2 rad)\n"
+        << "  --home-lead F   max command lead for IDs 0-6 (default "
+        << Options{}.home_lead << " rad)\n"
+        << "  --home-lead-78 F  max command lead for IDs 7-8 (default "
+        << Options{}.home_lead_78 << " rad)\n"
         << "  --rate N        command rate Hz (default 50)\n"
         << "  --hold-ms N     FOC hold at target after home/goto (default 0 = end now)\n"
         << "  --move-ms N     home / goto timeout (default 3000; auto-extends)\n"
@@ -113,12 +119,20 @@ bool parseArgs(int argc, char** argv, Options& opt) {
             if (!next(opt.kp)) {
                 return false;
             }
+        } else if (std::strcmp(argv[i], "--kp-78") == 0) {
+            if (!next(opt.kp_78)) {
+                return false;
+            }
         } else if (std::strcmp(argv[i], "--kd") == 0) {
             if (!next(opt.kd)) {
                 return false;
             }
         } else if (std::strcmp(argv[i], "--home-lead") == 0) {
             if (!next(opt.home_lead)) {
+                return false;
+            }
+        } else if (std::strcmp(argv[i], "--home-lead-78") == 0) {
+            if (!next(opt.home_lead_78)) {
                 return false;
             }
         } else if (std::strcmp(argv[i], "--rate") == 0) {
@@ -208,12 +222,20 @@ bool parseArgs(int argc, char** argv, Options& opt) {
         printUsage(argv[0]);
         return false;
     }
+    if (!std::isfinite(opt.kp) || !std::isfinite(opt.kp_78) ||
+        opt.kp < 0.f || opt.kp_78 < 0.f) {
+        std::cerr << "Position gains must be finite and non-negative.\n";
+        return false;
+    }
     if (opt.rate_hz <= 0) {
         opt.rate_hz = 50;
     }
-    if (opt.home_lead < 0.01f) {
-        opt.home_lead = 0.01f;
+    if (!std::isfinite(opt.home_lead) || !std::isfinite(opt.home_lead_78)) {
+        std::cerr << "Command leads must be finite.\n";
+        return false;
     }
+    opt.home_lead = std::max(0.01f, opt.home_lead);
+    opt.home_lead_78 = std::max(0.01f, opt.home_lead_78);
     if ((opt.mode == RunMode::Goto || opt.mode == RunMode::GotoHold) &&
         !opt.q_target_set) {
         std::cerr << "--goto / --goto-hold requires --q with " << kArmJointCount
@@ -264,8 +286,7 @@ void printMotorStates(const std::array<ArmJointState, kArmJointCount>& s) {
 
 void sendFocPosition(ArmMotorBus& bus,
                      const std::array<float, kArmJointCount>& q,
-                     float kp,
-                     float kd) {
+                     const Options& opt) {
     std::array<ArmJointCmd, kArmJointCount> cmds{};
     for (int i = 0; i < kArmJointCount; ++i) {
         cmds[i].mode = 1;
@@ -273,8 +294,8 @@ void sendFocPosition(ArmMotorBus& bus,
         cmds[i].q = q[i];
         cmds[i].dq = 0.f;
         cmds[i].tau = 0.f;
-        cmds[i].kp = kp;
-        cmds[i].kd = kd;
+        cmds[i].kp = (i == 7 || i == 8) ? opt.kp_78 : opt.kp;
+        cmds[i].kd = opt.kd;
     }
     bus.step(cmds);
 }
@@ -370,17 +391,14 @@ int estimateCreepTimeoutMs(float max_abs_delta, int move_ms) {
     return timeout_ms;
 }
 
-/** Lead-limited FOC creep toward q_target. Returns 0 ok, 1 fault, 2 interrupted. */
+/** Lead-limited FOC creep toward q_target. Returns 0 reached, 1 failed, 2 interrupted. */
 int creepToTargets(ArmMotorBus& bus,
                    const std::array<float, kArmJointCount>& q_target,
-                   float kp,
-                   float kd,
-                   float lead,
-                   int timeout_ms,
-                   int rate_hz) {
+                   const Options& opt,
+                   int timeout_ms) {
     constexpr float kDoneRad = 0.07f;
     using clock = std::chrono::steady_clock;
-    const auto period = std::chrono::microseconds(1000000 / rate_hz);
+    const auto period = std::chrono::microseconds(1000000 / opt.rate_hz);
     const auto deadline = clock::now() + std::chrono::milliseconds(timeout_ms);
     auto next = clock::now();
     auto last_print = next;
@@ -407,10 +425,11 @@ int creepToTargets(ArmMotorBus& bus,
             if (std::fabs(diff) > kDoneRad) {
                 all_near = false;
             }
-            const float step = std::max(-lead, std::min(lead, diff));
+            const float lead = (i == 7 || i == 8) ? opt.home_lead_78 : opt.home_lead;
+            const float step = std::clamp(diff, -lead, lead);
             q[i] = cur + step;
         }
-        sendFocPosition(bus, q, kp, kd);
+        sendFocPosition(bus, q, opt);
 
         if (all_near) {
             reached = true;
@@ -434,8 +453,8 @@ int creepToTargets(ArmMotorBus& bus,
         return 2;
     }
     if (!reached) {
-        std::cerr << "Creep timeout: not all joints near target "
-                     "(increase --kp / --home-lead, or check gravity/PSU).\n";
+        std::cerr << "Creep timeout: not all joints near target. Sending stop.\n";
+        return 1;
     }
     return 0;
 }
@@ -451,13 +470,14 @@ int runCreepSequence(ArmMotorBus& bus,
     for (int i = 0; i < kArmJointCount; ++i) {
         max_abs = std::max(max_abs, std::fabs(q_target[i] - q0[i]));
     }
-    const float lead = opt.home_lead;
     const int creep_ms = estimateCreepTimeoutMs(max_abs, opt.move_ms);
 
     std::cout << "Command: " << label << "\n"
-              << "  kp=" << opt.kp << " kd=" << opt.kd
-              << " lead=" << lead << " rad"
-              << " (~tau<=" << (opt.kp * lead) << " Nm)"
+              << "  kp(j0-j6)=" << opt.kp << " kp(j7-j8)=" << opt.kp_78 << " kd=" << opt.kd
+              << " lead(j0-j6)=" << opt.home_lead << " rad"
+              << " lead(j7-j8)=" << opt.home_lead_78 << " rad"
+              << " (kp*lead: j0-j6=" << (opt.kp * opt.home_lead)
+              << " Nm, j7-j8=" << (opt.kp_78 * opt.home_lead_78) << " Nm)"
               << " timeout_ms=" << creep_ms
               << " (max|dq|=" << max_abs << " rad)\n"
               << "  target q:";
@@ -481,7 +501,7 @@ int runCreepSequence(ArmMotorBus& bus,
         auto next = clock::now();
         bool all_foc = false;
         while (g_running && clock::now() < deadline) {
-            sendFocPosition(bus, q0, opt.kp, opt.kd);
+            sendFocPosition(bus, q0, opt);
             const auto st = bus.states();
             all_foc = true;
             for (int i = 0; i < kArmJointCount; ++i) {
@@ -527,7 +547,7 @@ int runCreepSequence(ArmMotorBus& bus,
 
     std::cout << "Phase 2: FOC creep to target (timeout " << creep_ms << " ms)\n";
     const int creep_rc =
-        creepToTargets(bus, q_target, opt.kp, opt.kd, lead, creep_ms, opt.rate_hz);
+        creepToTargets(bus, q_target, opt, creep_ms);
     if (creep_rc != 0) {
         sendStop(bus);
         bus.stop();
@@ -539,7 +559,7 @@ int runCreepSequence(ArmMotorBus& bus,
     if (hold_forever) {
         std::cout << "Phase 3: FOC hold target until Ctrl-C\n";
         runUntilStopped(bus, opt.rate_hz, [&]() {
-            sendFocPosition(bus, q_target, opt.kp, opt.kd);
+            sendFocPosition(bus, q_target, opt);
         });
         shutdown(bus, opt.rate_hz);
         std::cout << "Done.\n";
@@ -549,7 +569,7 @@ int runCreepSequence(ArmMotorBus& bus,
     if (opt.hold_ms > 0) {
         std::cout << "Phase 3: FOC hold target (" << opt.hold_ms << " ms)\n";
         runFor(bus, opt.hold_ms, opt.rate_hz, [&](float) {
-            sendFocPosition(bus, q_target, opt.kp, opt.kd);
+            sendFocPosition(bus, q_target, opt);
         });
         printStates(bus.states());
     } else {
@@ -701,10 +721,11 @@ int main(int argc, char** argv) {
     printStates(q0_state);
 
     if (opt.mode == RunMode::Foc) {
-        std::cout << "Command: --foc hold current pose  kp=" << opt.kp
+        std::cout << "Command: --foc hold current pose  kp(j0-j6)=" << opt.kp
+                  << " kp(j7-j8)=" << opt.kp_78
                   << " kd=" << opt.kd << " (Ctrl-C to stop)\n";
         runUntilStopped(bus, opt.rate_hz, [&]() {
-            sendFocPosition(bus, q0, opt.kp, opt.kd);
+            sendFocPosition(bus, q0, opt);
         });
         shutdown(bus, opt.rate_hz);
         std::cout << "Done.\n";

@@ -86,6 +86,9 @@ public:
     /** Send joint-frame commands to motor IDs 0 through 8. */
     void step(const std::array<ArmJointCmd, kArmJointCount>& cmds);
 
+    /** Send a joint-frame command to one joint without transmitting to others. */
+    void stepJoint(int joint, const ArmJointCmd& cmd);
+
     /** Mode 0 (stop) on every motor. */
     void stop();
 
