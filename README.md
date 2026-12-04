@@ -68,6 +68,9 @@ make
 
 #### 标定 7、8 号电机
 
+> [!CAUTION]
+> <strong style="color: #cf222e">第一次使用前必须标定，更换主控后也需要重新标定！</strong>
+
 ```bash
 cd bin
 ./calibrate_joints_7_8 -r --port /dev/ttyUSB0
