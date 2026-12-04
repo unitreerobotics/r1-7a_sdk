@@ -256,6 +256,7 @@ void printStates(const std::array<ArmJointState, kArmJointCount>& s) {
         std::cout << "  j" << i << " q=" << s[i].q
                   << " dq=" << s[i].dq
                   << " tau=" << s[i].tau_est
+                  << " temp_winding=" << static_cast<int>(s[i].temp_winding) << "°C"
                   << " mode=" << static_cast<int>(s[i].mode)
                   << " to=" << static_cast<int>(s[i].timeout)
                   << " err=0x" << std::hex << s[i].error_code << std::dec;
@@ -274,6 +275,7 @@ void printMotorStates(const std::array<ArmJointState, kArmJointCount>& s) {
         std::cout << "  m" << i << " q=" << s[i].q
                   << " dq=" << s[i].dq
                   << " tau=" << s[i].tau_est
+                  << " temp_winding=" << static_cast<int>(s[i].temp_winding) << "°C"
                   << " mode=" << static_cast<int>(s[i].mode)
                   << " to=" << static_cast<int>(s[i].timeout)
                   << " err=0x" << std::hex << s[i].error_code << std::dec;

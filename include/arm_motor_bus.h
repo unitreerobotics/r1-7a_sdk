@@ -43,6 +43,7 @@ struct ArmJointState {
     uint8_t mode = 0;       // 0: stop, 1: FOC (from motor feedback)
     uint8_t timeout = 0;    // motor timeout flag
     uint32_t error_code = 0;
+    uint8_t temp_winding = 0;  // Motor winding temperature in °C
 };
 
 /**

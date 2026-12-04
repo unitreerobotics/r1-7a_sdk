@@ -90,6 +90,7 @@ struct ArmMotorBus::Impl {
         latest_motor[joint].mode = fb->mode;
         latest_motor[joint].timeout = fb->timeout;
         latest_motor[joint].error_code = fb->error_code;
+        latest_motor[joint].temp_winding = fb->temp_winding;
         fb_ready[joint] = true;
     }
 
@@ -380,6 +381,7 @@ std::array<ArmJointState, kArmJointCount> ArmMotorBus::states() const {
         out[i].mode = m.mode;
         out[i].timeout = m.timeout;
         out[i].error_code = m.error_code;
+        out[i].temp_winding = m.temp_winding;
     }
     return out;
 }
