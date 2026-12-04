@@ -79,6 +79,11 @@ The tool waits for feedback from all nine motors before enabling FOC. Motors 0â€
 
 On success, the tool maps each measured range to URDF `[0, span]`, keeps the existing `dir` and `scale`, and writes the new `offset` values for motors 7 and 8 to the selected calibration file.
 
+| Motor | URDF range of motion (rad) |
+| --- | --- |
+| j7 | `[0, 9]` |
+| j8 | `[0, 8]` |
+
 #### Low-level control
 
 Select exactly one command per invocation of `test_arm_lowlevel`.
