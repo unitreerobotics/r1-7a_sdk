@@ -27,6 +27,8 @@ apt-get install -y cmake g++ build-essential
 
 Serial access usually requires membership in the `dialout` group (or equivalent) for `/dev/ttyUSB*`.
 
+<strong style="color: #cf222e">Calibration is required before first use and must be repeated after replacing the main controller!</strong>
+
 ### Build examples
 
 The project provides `build.sh` to select the target architecture and link the matching prebuilt `motor_controller` library automatically.
