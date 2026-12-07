@@ -68,9 +68,6 @@ Run the following commands from `bin/`. All three tools require a side flag. Use
 
 #### Calibrate motors 7 and 8
 
-> [!CAUTION]
-> <strong style="color: #cf222e">Calibration is required before first use and must be repeated after replacing the main controller!</strong>
-
 ```bash
 cd bin
 ./calibrate_joints_7_8 -r --port /dev/ttyUSB0

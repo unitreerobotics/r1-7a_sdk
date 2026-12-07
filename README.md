@@ -27,6 +27,8 @@ apt-get install -y cmake g++ build-essential
 
 访问串口通常需要当前用户加入 `dialout` 组（或等效组），以便访问 `/dev/ttyUSB*`。
 
+<strong style="color: #cf222e">第一次使用前必须标定，更换主控后也需要重新标定！</strong>
+
 ### 构建示例
 
 本项目提供 `build.sh` 脚本，用于选择目标架构并自动链接对应的预编译 `motor_controller` 库。
@@ -67,9 +69,6 @@ make
 在 `bin/` 目录运行以下命令。三个工具均须用 `-r` / `--right` 或 `-l` / `--left` 选择一侧，分别使用 `../config/joint_calib_right.txt` 或 `../config/joint_calib_left.txt`。默认波特率为 `6000000`。`test_arm_lowlevel` 和 `calibrate_joints_7_8` 的默认串口为 `/dev/ttyUSB0`，`demo_arm_motion` 的默认串口为 `/dev/ttyUSB3`。可用 `--port PATH` 和 `--baud N` 覆盖。
 
 #### 标定 7、8 号电机
-
-> [!CAUTION]
-> <strong style="color: #cf222e">第一次使用前必须标定，更换主控后也需要重新标定！</strong>
 
 ```bash
 cd bin
