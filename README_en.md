@@ -6,6 +6,7 @@
 
 ### Tendon-Driven Dexterous Hand
 <strong style="color: #cf222e">The tendon-driven dexterous hand has two motors: the thumb is controlled by a dedicated motor (j8), while the other four fingers are controlled by one motor (j7).</strong>
+
 <strong style="color: #cf222e">Calibration is required before first use and must be repeated after replacing the main controller!</strong>
 
 #### Range of Motion
