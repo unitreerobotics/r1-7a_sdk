@@ -4,6 +4,18 @@
 
 <p align="center">R1 robotic arm low-level control SDK.</p>
 
+### Tendon-Driven Dexterous Hand
+<strong style="color: #cf222e">The tendon-driven dexterous hand has two motors: the thumb is controlled by a dedicated motor (j8), while the other four fingers are controlled by one motor (j7).</strong>
+<strong style="color: #cf222e">Calibration is required before first use and must be repeated after replacing the main controller!</strong>
+
+#### Range of Motion
+After calibration, the motors have the following ranges of motion. Do not exceed these limits.
+
+| Motor | URDF range of motion (rad) |
+| --- | --- |
+| j7 | `[0, 9]` |
+| j8 | `[0, 8]` |
+
 ### Prebuild environment
 * OS  (Ubuntu 20.04 LTS or higher)
 * CPU  (aarch64 and x86_64)
@@ -27,7 +39,7 @@ apt-get install -y cmake g++ build-essential
 
 Serial access usually requires membership in the `dialout` group (or equivalent) for `/dev/ttyUSB*`.
 
-<strong style="color: #cf222e">Calibration is required before first use and must be repeated after replacing the main controller!</strong>
+
 
 ### Build examples
 
@@ -76,16 +88,6 @@ cd bin
 ```
 
 The tool waits for feedback from all nine motors before enabling FOC. Motors 0–6 hold their starting positions while motors 7 and 8 seek their maximum stops together twice. Each then seeks its minimum stop and returns to confirm its maximum stop, motor 7 first. The tool confirms a mechanical stop when speed stays below the stall threshold for two seconds under drive.
-
-`--dir7` and `--dir8` set the motor direction toward each maximum stop. Use `1` or `-1`, with both defaulting to `1`. `--travel F` sets the maximum motor travel per search, with a default of 20 rad.
-
-On success, the tool maps each measured range to URDF `[0, span]`, keeps the existing `dir` and `scale`, and writes the new `offset` values for motors 7 and 8 to the selected calibration file.
-
-#### range of motion
-| Motor | URDF range of motion (rad) |
-| --- | --- |
-| j7 | `[0, 9]` |
-| j8 | `[0, 8]` |
 
 #### Low-level control
 
