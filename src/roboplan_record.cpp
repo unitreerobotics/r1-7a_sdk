@@ -55,7 +55,7 @@ struct Options {
     std::string port = "/dev/ttyUSB3";
     int baud = kArmDefaultBaudrate;
     std::string urdf_path = kDefaultUrdfPath;
-    std::string output_path = "/home/caoboxi/extra/R1_arm/output/r1-7a_sdk/csv/recorded_traj.csv";
+    std::string output_path = "../csv/recorded_traj.csv";
     float kp = 60.f;
     float kd = 1.0f;
     float tau_limit = 15.f;     // gravity-comp torque clamp (Nm)
@@ -83,7 +83,7 @@ void printUsage(const char* argv0) {
         << "  --baud N          baudrate (default " << kArmDefaultBaudrate << ")\n"
         << "  --urdf PATH       URDF file (default " << kDefaultUrdfPath << ")\n"
         << "  -o PATH           output trajectory CSV (default "
-        << "/home/caoboxi/extra/R1_arm/output/r1-7a_sdk/csv/recorded_traj.csv)\n"
+        << "../csv/recorded_traj.csv)\n"
         << "  --tau-limit F     gravity torque clamp Nm (default 15)\n"
         << "  --kd-gc F         zero-g damping Nm/(rad/s) (default 0.3)\n"
         << "  --rate N          control rate Hz (default 200)\n"
